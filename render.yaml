@@ -1,0 +1,29 @@
+# Render Blueprint: one free Docker web service.
+# Spec: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: router-bench
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      # Render asks for these when the Blueprint is created
+      - key: APP_PASSWORD
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TYPESAFE_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      # Random value created by Render; signs the login cookie
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: LIVE_CALLS_PER_DAY
+        value: "300"

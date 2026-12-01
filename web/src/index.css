@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+/* Colour tokens. Light is the default; dark follows the system setting. */
+:root {
+  color-scheme: light;
+  --paper: #eef2f0;
+  --panel: #ffffff;
+  --ink: #13201b;
+  --ink-2: #4c5a54;
+  --ink-3: #6f7c77;
+  --line: #d3dbd7;
+  --line-strong: #aab6b1;
+  --tint: #e1ece7;
+  --good: #0b6b1f;
+  --good-bg: #e3f3e6;
+  --bad: #b3261e;
+  --bad-bg: #fbe9e7;
+  --warn: #7a5200;
+  --warn-bg: #fdf1d6;
+  --focus: #1b64be;
+
+  /* One colour per setup, fixed by setup, validated for colour blindness */
+  --s-baseline_llm: #257de0;
+  --s-jev: #f47230;
+  --s-openai_decisions: #00b894;
+  --s-clef_flash: #f2a600;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #111714;
+    --panel: #19211d;
+    --ink: #e7eeea;
+    --ink-2: #a7b4ae;
+    --ink-3: #7f8c86;
+    --line: #2c3631;
+    --line-strong: #46534d;
+    --tint: #22302a;
+    --good: #6fd384;
+    --good-bg: #183222;
+    --bad: #f08a83;
+    --bad-bg: #3a1d1b;
+    --warn: #f2c25a;
+    --warn-bg: #352a12;
+    --focus: #6aabf1;
+
+    --s-baseline_llm: #338ced;
+    --s-jev: #e76624;
+    --s-openai_decisions: #00a888;
+    --s-clef_flash: #d28e05;
+  }
+}
+
+@theme inline {
+  --font-sans: "Libre Franklin Variable", "Libre Franklin", ui-sans-serif, system-ui, sans-serif;
+  --color-paper: var(--paper);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-tint: var(--tint);
+  --color-good: var(--good);
+  --color-good-bg: var(--good-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-focus: var(--focus);
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--tint);
+}
+
+/* The facts panel: the label printed on every supplement bottle, reused as the verdict */
+.facts {
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  padding: 10px 14px 12px;
+}
+.facts-title {
+  font-weight: 900;
+  font-size: 1.85rem;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.facts-rule-xl { border-top: 10px solid var(--ink); margin: 6px 0 4px; }
+.facts-rule-md { border-top: 5px solid var(--ink); margin: 4px 0; }
+.facts-row { border-top: 1px solid var(--ink); padding: 5px 0; }
+
+input[type="range"] {
+  accent-color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

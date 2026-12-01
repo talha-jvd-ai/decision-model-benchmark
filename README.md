@@ -19,7 +19,9 @@ Four setups answer the same labelled questions and return the same output schema
 | 2. Labelled test set | Done, ready for review |
 | 3. Four model adapters | Code done, waiting for a live key check |
 | 4. Evaluation runner and report | Done |
-| 5. Web demo and deployment | In progress |
+| 5. Web demo and deployment | Done |
+
+Full step by step instructions, from keys to the online demo: **[SETUP.md](SETUP.md)**.
 
 ## Quick setup
 
@@ -44,6 +46,7 @@ pytest -q                 # runs the unit tests
 | `dmb validate` | Checks the test set labels against the catalog and tag list, and notes any label the price reader or product matcher would miss |
 | `dmb eval` | Runs the test set on every setup with keys and writes the report. Add `--limit 5` for a quick smoke test, `--setups jev`, `--category safety`, `--fresh`, `--no-stability` |
 | `dmb report` | Rescores the saved results with the current thresholds in `config/settings.yaml`, with no model calls |
+| `dmb serve` | Starts the web demo on http://localhost:8000 (build the UI first, see SETUP.md) |
 | `dmb price "text"` | Shows the price limits read from a message |
 | `dmb match "text"` | Shows the catalog products matched to a name |
 
@@ -90,7 +93,10 @@ src/dmb/testset.py        loads and validates the labelled questions
 src/dmb/metrics.py        scoring, summaries and the decision rule
 src/dmb/evaluation.py     runs the test set and saves predictions
 src/dmb/report.py         writes report.md and the CSV files
+src/dmb/web/app.py        web demo API: login, live compare, test set, results
 src/dmb/cli.py            dmb command
+web/                      React UI (Vite, TypeScript, Tailwind)
+Dockerfile, render.yaml   one container, deployed as a free Render web service
 tests/                    unit tests
 ```
 
@@ -138,3 +144,16 @@ tests/                    unit tests
 - 80 labelled questions (see Test set above). `dmb validate` confirms every label, and that the price reader and product matcher agree with every price and product label on single-turn questions.
 - The ingredient info question was reworded to make the line between "what does it do" and "find products for a need" explicit, before any results exist.
 - 66 unit tests.
+
+### Milestone 5: Web demo and deployment
+
+- One container: FastAPI serves the API and the built React UI. Locally it is `dmb serve`; on Render it is the Dockerfile and `render.yaml` Blueprint on the free plan.
+- Password login with a signed, HTTP-only session cookie (Starlette `SessionMiddleware`), secure on Render. Five wrong passwords lock that address out for 10 minutes. Keys never leave the server.
+- A daily cap on paid model calls (`LIVE_CALLS_PER_DAY`, default 300). Saved answers do not count.
+- Results tab: the verdict for each decision model against the agreed rule, a scorecard, latency per question with p50 and p95, accuracy by category, calibration, and the questions each model got wrong.
+- Try a message: any message or one of nine examples, with optional earlier turns, sent to the chosen models side by side, showing the decision, the probabilities behind it, and the threshold on each.
+- Test set: the 80 questions with filters (category, wrong for a model, search). Opening one shows the expected answer next to each model's saved decision with a mark per field, and it can be run live.
+- Helpers: the price reader and product matcher on their own.
+- Thresholds in the top bar rescore everything instantly with no model calls; the same decision logic runs in the browser and on the server.
+- Charts follow one colour per model, checked for colour blindness, and the UI works on phones and in dark mode.
+- 66 unit tests, including the API (login, lockout, daily cap, saved answers, rescoring).

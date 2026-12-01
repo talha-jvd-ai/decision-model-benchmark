@@ -295,9 +295,15 @@ def create_app(
         return {"results": [present(r, t) for r in raws], "live_calls": budget.as_dict()}
 
     @app.get("/api/testset", dependencies=[Depends(require_login)])
-    async def testset() -> dict[str, Any]:
+    async def testset(engine: Engine = Depends(engine_of)) -> dict[str, Any]:
         items = load_testset()
-        return {"items": [i.model_dump() for i in items], "categories": category_counts(items)}
+        ids = {i.expected.product_id for i in items if i.expected.product_id}
+        products = {
+            pid: {"name": p.short_name or p.name, "brand": p.brand, "price": p.price}
+            for pid in ids
+            if (p := engine.catalog.by_id.get(pid))
+        }
+        return {"items": [i.model_dump() for i in items], "categories": category_counts(items), "products": products}
 
     @app.post("/api/testset/{item_id}/run", dependencies=[Depends(require_login)])
     async def run_item(item_id: str, body: RunItemBody, engine: Engine = Depends(engine_of)) -> dict[str, Any]:
