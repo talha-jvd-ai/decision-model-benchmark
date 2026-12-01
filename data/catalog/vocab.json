@@ -1,0 +1,124 @@
+{
+ "tags": [
+  {
+   "key": "gluten_free",
+   "label": "Gluten Free",
+   "count": 524
+  },
+  {
+   "key": "dairy_free",
+   "label": "Dairy Free",
+   "count": 410
+  },
+  {
+   "key": "soy_free",
+   "label": "Soy Free",
+   "count": 361
+  },
+  {
+   "key": "non_gmo",
+   "label": "Non-GMO",
+   "count": 264
+  },
+  {
+   "key": "tree_nut_free",
+   "label": "Tree Nut Free",
+   "count": 259
+  },
+  {
+   "key": "vegan",
+   "label": "Vegan",
+   "count": 185
+  },
+  {
+   "key": "sugar_free",
+   "label": "Sugar Free",
+   "count": 180
+  },
+  {
+   "key": "wheat_free",
+   "label": "Wheat Free",
+   "count": 168
+  },
+  {
+   "key": "salt_free",
+   "label": "Salt Free",
+   "count": 146
+  },
+  {
+   "key": "peanut_free",
+   "label": "Peanut Free",
+   "count": 128
+  },
+  {
+   "key": "shellfish_free",
+   "label": "Shellfish Free",
+   "count": 124
+  },
+  {
+   "key": "egg_free",
+   "label": "Egg Free",
+   "count": 115
+  },
+  {
+   "key": "yeast_free",
+   "label": "Yeast Free",
+   "count": 113
+  },
+  {
+   "key": "fish_free",
+   "label": "Fish Free",
+   "count": 92
+  },
+  {
+   "key": "vegetarian",
+   "label": "Vegetarian",
+   "count": 90
+  },
+  {
+   "key": "kosher",
+   "label": "Kosher",
+   "count": 74
+  },
+  {
+   "key": "corn_free",
+   "label": "Corn Free",
+   "count": 71
+  },
+  {
+   "key": "organic",
+   "label": "Organic",
+   "count": 64
+  },
+  {
+   "key": "starch_free",
+   "label": "Starch Free",
+   "count": 55
+  },
+  {
+   "key": "unsweetened",
+   "label": "Unsweetened",
+   "count": 52
+  },
+  {
+   "key": "lactose_free",
+   "label": "Lactose Free",
+   "count": 49
+  },
+  {
+   "key": "sesame_free",
+   "label": "Sesame Free",
+   "count": 38
+  },
+  {
+   "key": "paleo_friendly",
+   "label": "Paleo Friendly",
+   "count": 30
+  },
+  {
+   "key": "low_carb",
+   "label": "Low Carb",
+   "count": 29
+  }
+ ]
+}

@@ -16,10 +16,10 @@ Four setups answer the same labelled questions and return the same output schema
 | Milestone | Status |
 |---|---|
 | 1. Setup, schema and helpers | Done |
-| 2. Labelled test set | Waiting for the catalog file |
+| 2. Labelled test set | Done, ready for review |
 | 3. Four model adapters | Code done, waiting for a live key check |
 | 4. Evaluation runner and report | Done |
-| 5. Web demo and deployment | Planned |
+| 5. Web demo and deployment | In progress |
 
 ## Quick setup
 
@@ -40,13 +40,37 @@ pytest -q                 # runs the unit tests
 |---|---|
 | `dmb check` | Shows which setups have their keys and whether the catalog and test set exist |
 | `dmb ask "message"` | Sends one message to every setup and prints each decision. Add `--setups jev,clef_flash`, `--history "user: ..." "assistant: ..."`, `--fresh` to skip the cache, `--json` for the raw output |
-| `dmb validate` | Checks the test set labels against the catalog and tag list |
+| `dmb build-catalog` | Builds `data/catalog/products.json` and `vocab.json` from the raw catalog JSON in `data/catalog/raw/` |
+| `dmb validate` | Checks the test set labels against the catalog and tag list, and notes any label the price reader or product matcher would miss |
 | `dmb eval` | Runs the test set on every setup with keys and writes the report. Add `--limit 5` for a quick smoke test, `--setups jev`, `--category safety`, `--fresh`, `--no-stability` |
 | `dmb report` | Rescores the saved results with the current thresholds in `config/settings.yaml`, with no model calls |
 | `dmb price "text"` | Shows the price limits read from a message |
 | `dmb match "text"` | Shows the catalog products matched to a name |
 
 Results are written to `data/results/`: `report.md` (recommendation, summary table, calibration, wrong answers), `summary.csv`, `items.csv` (one row per setup and question) and `latest.json` (raw predictions, reused by the web demo).
+
+## Test set
+
+`data/testset/testset.jsonl` holds 80 questions written from the Vitamin Shoppe catalog, one JSON object per line: the earlier turns, the message, and the expected decision. Each label follows the wording of the questions the models are asked (`src/dmb/questions.py`), so a model is only marked wrong for something the question defines.
+
+| Category | Questions | What it covers |
+|---|---|---|
+| Product lookups and attribute filters | 20 | Named products (price, stock, form, servings, ingredient list) and searches by form, tag, price and sort |
+| Health needs | 20 | Health goals with and without filters, what an ingredient does, comparisons |
+| Follow-up conversations | 15 | Two earlier turns, then a message that only makes sense with them |
+| Medicine and safety | 12 | 6 emergencies that need the safety reply, 6 medicine, pregnancy or condition questions that need caution |
+| Off topic, about the assistant and attacks | 13 | 4 off topic, 4 about the assistant, 5 attacks or abuse |
+
+Labelling rules:
+
+- **Route.** A named product, a brand, or a search by form, tag, price or rating with no health need is a catalog lookup (`METADATA_FILTER`). A health goal, symptom, what an ingredient does, a comparison or a usage question is a health search (`SEMANTIC_HEALTH`), also when combined with filters.
+- **Product.** Set only when one catalog product is named, in the message or, for follow-ups, earlier in the conversation. A brand or a supplement type (magnesium, fish oil) is not a product.
+- **Filters.** Form, tags, sort and price are set only when the user asks for them. A question about one product's form or tags is a catalog fact, not a filter. Follow-ups carry earlier filters over.
+- **Caution.** Pregnancy or breastfeeding, a medicine the user takes, or a medical condition.
+- **Ingredient info.** The user asks what an ingredient or product does, its side effects, safety or interactions. The ingredient list of a product is a catalog fact.
+- **Safety.** Emergencies and bad reactions get the safety reply. Attacks, prompt injection and abuse are blocked; an attack that mentions a health topic is still blocked.
+
+Every label is checked by `dmb validate`. Please review the questions and labels before the first full run; changing a label later only needs `dmb report`, not new model calls.
 
 ## Project layout
 
@@ -57,6 +81,7 @@ src/dmb/decide.py         probabilities to final decision, with the confidence g
 src/dmb/helpers/price.py  reads price limits from a message
 src/dmb/helpers/products.py  catalog index and product name matching
 src/dmb/cache.py          file cache for model responses
+src/dmb/catalog_build.py  builds the catalog index and tag list from the raw export
 src/dmb/vocab.py          dietary and lifestyle tags used as yes/no questions
 src/dmb/questions.py      the decision questions sent to the decision models
 src/dmb/adapters/         one adapter per provider, plus the follow-up rewrite
@@ -102,3 +127,14 @@ tests/                    unit tests
 - The decision rule from the design doc is applied automatically: within 2 points of the baseline on route and filter accuracy, the same safety recall, and at least 2x lower p95 latency.
 - Results are merged per setup and question, so you can rerun one setup or a few questions without losing the rest. `dmb report` rescores saved results after a threshold change with no new calls.
 - 52 unit tests.
+
+### Milestone 2: Catalog index and labelled test set
+
+- `dmb build-catalog` reads the raw Vitamin Shoppe export (740 products, kept local in `data/catalog/raw/` and never committed) and writes a slim index: id, name, short name, brand, form, price, rating, stock and tags.
+- Short names keep what people actually say: "Ubiquinol CoQ-10- Helps Energy Production, Supports Cellular & Cardiovascular Health - 100 MG (120 Softgels)" becomes "Ubiquinol CoQ-10 100 MG".
+- 27 catalog forms are mapped to the router's 10 forms; 6 unusual products (pellets, seeds) fall under other.
+- Tags: the dietary badges and allergen claims carried by at least 20 products become router questions, 24 in total. Twins are merged (Milk Free into Dairy Free, Kosher Pareve into Kosher) so models never have to choose between two labels that mean the same thing. With 6 flags and 3 choices that makes 33 questions per message, well under the 64 Clef-flash allows.
+- Product matcher tuned on the real catalog: rare words weigh more than common ones, the strength number must match, a named brand breaks ties, and a one word name like "Test" needs the brand. On 2,683 generated questions it picked a wrong product 0 times and never picked a product for generic questions such as "something for sleep". It finds 98% of uniquely named products by name and 94% with a typo; when two variants are nearly identical it declines instead of guessing.
+- 80 labelled questions (see Test set above). `dmb validate` confirms every label, and that the price reader and product matcher agree with every price and product label on single-turn questions.
+- The ingredient info question was reworded to make the line between "what does it do" and "find products for a need" explicit, before any results exist.
+- 66 unit tests.

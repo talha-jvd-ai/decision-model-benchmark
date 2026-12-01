@@ -55,3 +55,26 @@ def validate_testset(items: list[TestItem], catalog: Catalog, vocab: Vocab) -> l
 
 def category_counts(items: list[TestItem]) -> dict[str, int]:
     return dict(Counter(item.category for item in items))
+
+
+def helper_warnings(items: list[TestItem], catalog: Catalog) -> list[str]:
+    """Labels the shared helpers would miss on the message alone. Not errors: follow-ups are
+    matched on the rewritten question, and the baseline LLM reads prices itself."""
+    from .config import get_settings
+    from .helpers.price import parse_price_range
+
+    pm = get_settings().product_match
+    warnings: list[str] = []
+    for item in items:
+        e = item.expected
+        if e.action != "ROUTE" or item.history:
+            continue
+        price = parse_price_range(item.message)
+        if (price.min_price, price.max_price) != (e.min_price, e.max_price):
+            warnings.append(f"{item.id}: price reader gives {price.min_price}, {price.max_price}; label {e.min_price}, {e.max_price}")
+        if len(catalog):
+            match = catalog.match(item.message, pm.min_score, pm.min_margin)
+            got = match.best.product_id if match.best else None
+            if got != e.product_id:
+                warnings.append(f"{item.id}: product matcher gives {got}; label {e.product_id}")
+    return warnings

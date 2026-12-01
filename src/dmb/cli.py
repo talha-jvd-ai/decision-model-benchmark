@@ -105,9 +105,28 @@ def cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_catalog(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from .catalog_build import build, find_raw_file, write
+
+    raw = Path(args.path) if args.path else find_raw_file()
+    products, tags, report = build(raw)
+    write(products, tags)
+    print(f"Read {raw}")
+    print(f"Wrote {len(products)} products to {CATALOG_INDEX}")
+    print(f"Tags used as router questions ({len(tags)}): {', '.join(f'{t.label} ({t.count})' for t in tags)}")
+    if report["tags_dropped"]:
+        print(f"Tags left out (too rare): {report['tags_dropped']}")
+    print(f"Forms: {report['forms']}")
+    if report["forms_mapped_to_other"]:
+        print(f"Forms mapped to other: {report['forms_mapped_to_other']}")
+    return 0
+
+
 def cmd_validate(_: argparse.Namespace) -> int:
     from .helpers.products import get_catalog
-    from .testset import category_counts, load_testset, validate_testset
+    from .testset import category_counts, helper_warnings, load_testset, validate_testset
     from .vocab import get_vocab
 
     items = load_testset()
@@ -118,6 +137,8 @@ def cmd_validate(_: argparse.Namespace) -> int:
     print(f"{len(items)} questions: {category_counts(items)}")
     for problem in problems:
         print(f"  problem: {problem}")
+    for warning in helper_warnings(items, get_catalog()):
+        print(f"  helper note: {warning}")
     print("Test set is valid." if not problems else f"{len(problems)} problems found.")
     return 0 if not problems else 1
 
@@ -198,6 +219,29 @@ def cmd_report(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    import os
+
+    import uvicorn
+
+    port = args.port or int(os.environ.get("PORT", "8000"))
+    host = args.host or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+    if not get_secrets().app_password:
+        print("Warning: APP_PASSWORD is not set, so nobody can log in. Add it to .env.")
+    print(f"Open http://{'localhost' if host in ('127.0.0.1', '0.0.0.0') else host}:{port}")
+    uvicorn.run(
+        "dmb.web.app:get_app",
+        factory=True,
+        host=host,
+        port=port,
+        reload=args.reload,
+        proxy_headers=True,
+        # The hosting proxy terminates HTTPS in front of the container
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "*"),
+    )
+    return 0
+
+
 def _print_summary(scored) -> None:
     print("\nSetup                         Route   Filter  Safety  All     p50 ms  p95 ms  $/1k")
     for s in scored.summaries.values():
@@ -234,6 +278,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="Also print the full raw prediction")
     p.set_defaults(func=cmd_ask)
 
+    p = sub.add_parser("build-catalog", help="Build the catalog index and tag list from the raw export")
+    p.add_argument("path", nargs="?", help="Raw catalog JSON. Default: the file in data/catalog/raw/")
+    p.set_defaults(func=cmd_build_catalog)
+
     sub.add_parser("validate", help="Check the test set labels").set_defaults(func=cmd_validate)
 
     p = sub.add_parser("eval", help="Run the test set and write the report")
@@ -245,6 +293,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_eval)
 
     sub.add_parser("report", help="Rescore saved results with the current thresholds").set_defaults(func=cmd_report)
+
+    p = sub.add_parser("serve", help="Start the web demo")
+    p.add_argument("--host", help="Default 127.0.0.1, or 0.0.0.0 when PORT is set")
+    p.add_argument("--port", type=int, help="Default: PORT or 8000")
+    p.add_argument("--reload", action="store_true", help="Restart on code changes (development)")
+    p.set_defaults(func=cmd_serve)
 
     return parser
 

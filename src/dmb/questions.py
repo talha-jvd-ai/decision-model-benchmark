@@ -64,8 +64,9 @@ FLAG_QUESTIONS: list[Noul] = [
     ),
     Noul(
         "needs_ingredient_info",
-        "Answering needs information about what an ingredient does, its benefits, side effects or "
-        "interactions, not only catalog facts such as price, form, stock or tags.",
+        "The user asks what an ingredient or product does: its benefits, how well it works, side effects, "
+        "safety or interactions. A request to find products for a need, or for catalog facts such as "
+        "price, form, stock, tags or the ingredient list, is not enough.",
     ),
 ]
 
