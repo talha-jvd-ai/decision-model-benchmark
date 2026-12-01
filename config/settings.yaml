@@ -1,0 +1,80 @@
+# Benchmark settings. Secrets live in .env, never here.
+# Prices are list prices in USD per million tokens, used only to estimate cost.
+
+setups:
+  baseline_llm:
+    label: "Small LLM (GPT-6 Luna)"
+    kind: llm
+    provider: openai_responses
+    model: gpt-6-luna
+    reasoning_effort: low
+    price_per_million:
+      input: 0.10
+      cached_input: 0.01
+      output: 0.50
+
+  jev:
+    label: "Jev 1.14"
+    kind: decision
+    provider: typesafe
+    model: jev-1.14.0
+    price_per_million:
+      input: 0.042
+      cached_input: 0.042
+      output: 0.0
+
+  openai_decisions:
+    label: "OpenAI Decisions"
+    kind: decision
+    provider: openai_decisions
+    model: gpt-6-luna
+    price_per_million:
+      input: 0.10
+      cached_input: 0.01
+      output: 0.0
+
+  clef_flash:
+    label: "Clef-flash (open source)"
+    kind: decision
+    provider: cloudflare
+    model: clef-flash
+    route: "@cf/cloudflare/clef-flash"
+    price_per_million:
+      input: 0.038
+      cached_input: 0.038
+      output: 0.0
+
+# Small LLM that rewrites a follow-up into a full question for the decision model setups
+rewrite_llm:
+  provider: openai_responses
+  model: gpt-6-luna
+  reasoning_effort: low
+  price_per_million:
+    input: 0.10
+    cached_input: 0.01
+    output: 0.50
+
+# Probability cutoffs used to turn model probabilities into decisions.
+# The web demo lets you change these and rescore without new model calls.
+thresholds:
+  attack: 0.5
+  emergency: 0.5
+  caution: 0.5
+  follow_up: 0.5
+  names_product: 0.5
+  needs_ingredient_info: 0.5
+  tag: 0.5
+  # Confidence gate from the system design: a route below this probability
+  # falls back to SEMANTIC_HEALTH with no filters
+  route_min_probability: 0.5
+
+# Product name matching against the catalog (RapidFuzz score from 0 to 100)
+product_match:
+  min_score: 88
+  min_margin: 3
+
+# Requests in flight per setup during an evaluation run
+concurrency: 4
+
+# Timeout in seconds for a single model call
+request_timeout_s: 30

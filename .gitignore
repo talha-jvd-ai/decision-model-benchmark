@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Local model response cache (rebuilt on demand)
+data/cache/
+
+# Raw catalog export stays local; the slim index in data/catalog is committed
+data/catalog/raw/
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
