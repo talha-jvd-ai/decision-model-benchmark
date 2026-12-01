@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel, Field
-from rapidfuzz import fuzz, process, utils
+from rapidfuzz import fuzz, utils
 
 from ..config import CATALOG_INDEX
 from ..schema import ProductCandidate
@@ -43,10 +43,26 @@ _FILLER = {
 }
 
 
+# Words in product names that do not identify the product
+_NAME_STOP = {"for", "with", "and", "of", "the", "a", "an", "plus", "in", "to", "&"}
+
+# Pack size and count phrases such as "100 Tablets" or "16 oz". Strength such as "5 MG" is kept.
+_SIZE = re.compile(
+    r"\b\d+(?:\.\d+)?\s*(?:veggie\s+|vegetarian\s+|liquid\s+)?"
+    r"(?:tablets?|caplets?|capsules?|caps|vcaps|softgels?|gummies|chews|chewables?|lozenges?|ct|count|"
+    r"servings?|packets?|sticks?|fl\.?\s*oz|oz|lbs?|ml|kg|g)\b",
+    re.IGNORECASE,
+)
+
+
+def _tokens(text: str) -> list[str]:
+    # Split "200mg" into "200 mg" so it matches names written as "200 MG"
+    spaced = re.sub(r"(\d)([a-z])", r"\1 \2", text.lower())
+    return re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", spaced)
+
+
 def _clean_query(text: str) -> str:
-    words = re.findall(r"[a-z0-9.+%-]+", text.lower())
-    kept = [w for w in words if w not in _FILLER]
-    return " ".join(kept)
+    return " ".join(w for w in _tokens(text) if w not in _FILLER)
 
 
 class Catalog:
@@ -54,6 +70,10 @@ class Catalog:
         self.products = products
         self.by_id = {p.product_id: p for p in products}
         self._keys = [self._key(p) for p in products]
+        self._name_tokens = [
+            [t for t in _tokens(_SIZE.sub(" ", p.name)) if t not in _NAME_STOP] for p in products
+        ]
+        self._brand_tokens = [[t for t in _tokens(p.brand or "") if t not in _NAME_STOP] for p in products]
 
     @staticmethod
     def _key(product: Product) -> str:
@@ -79,13 +99,9 @@ class Catalog:
         if not cleaned or not self.products:
             return MatchResult()
 
-        scored: dict[int, float] = {}
-        for scorer in (fuzz.token_set_ratio, fuzz.partial_ratio, fuzz.WRatio):
-            for _, score, index in process.extract(
-                cleaned, self._keys, scorer=scorer, processor=utils.default_process, limit=limit * 3
-            ):
-                scored[index] = max(scored.get(index, 0.0), self._combined(cleaned, index))
-
+        # Coverage uses every word of the query; filler words only leave the overall score
+        query_tokens = set(_tokens(query))
+        scored = {i: self._score(query_tokens, cleaned, i) for i in range(len(self.products))}
         ranked = sorted(scored.items(), key=lambda kv: kv[1], reverse=True)[:limit]
         candidates = [
             ProductCandidate(
@@ -101,13 +117,28 @@ class Catalog:
             return MatchResult(candidates=candidates, ambiguous=True)
         return MatchResult(best=candidates[0], candidates=candidates)
 
-    def _combined(self, cleaned: str, index: int) -> float:
-        """Average of a subset score and a whole string score so long names are not favoured."""
-        key = self._keys[index]
-        subset = fuzz.token_set_ratio(cleaned, key, processor=utils.default_process)
-        whole = fuzz.token_sort_ratio(cleaned, key, processor=utils.default_process)
-        partial = fuzz.partial_ratio(cleaned, key, processor=utils.default_process)
-        return 0.5 * subset + 0.25 * partial + 0.25 * whole
+    def _score(self, query_tokens: set[str], cleaned: str, index: int) -> float:
+        """Mostly: share of the product name words found in the query, allowing small typos.
+
+        A product counts only when nearly all of its name is mentioned, so "melatonin" alone
+        does not pick one melatonin product, and "5 MG" versus "3 MG" separates two products.
+        """
+        name_tokens = self._name_tokens[index]
+        if not name_tokens:
+            return 0.0
+        matched = 0
+        for token in name_tokens:
+            if token in query_tokens:
+                matched += 1
+            elif len(token) >= 5 and any(len(q) >= 4 and fuzz.ratio(token, q) >= 88 for q in query_tokens):
+                matched += 1
+        coverage = matched / len(name_tokens)
+        overall = fuzz.token_set_ratio(cleaned, self._keys[index], processor=utils.default_process)
+        score = 80.0 * coverage + 0.2 * overall
+        brand = self._brand_tokens[index]
+        if brand and all(t in query_tokens for t in brand):
+            score += 5.0
+        return min(score, 100.0)
 
 
 @lru_cache(maxsize=1)

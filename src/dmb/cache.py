@@ -16,7 +16,8 @@ from .config import CACHE_DIR
 
 
 def cache_key(provider: str, model: str, payload: Any) -> str:
-    blob = json.dumps({"provider": provider, "model": model, "payload": payload}, sort_keys=True, default=str)
+    # Key order is kept on purpose: option order is part of the request (stability test)
+    blob = json.dumps({"provider": provider, "model": model, "payload": payload}, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
