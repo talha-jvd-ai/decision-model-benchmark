@@ -146,7 +146,7 @@ Things to know about the free plan:
 - Saved answers made online and the daily call counter reset when it restarts. The committed results do not.
 - 750 free hours a month, which covers one service running all month.
 
-Share the address and the password with Anna separately.
+Share the address and the password separately.
 
 ## 9. Using the demo
 
