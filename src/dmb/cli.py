@@ -105,6 +105,113 @@ def cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate(_: argparse.Namespace) -> int:
+    from .helpers.products import get_catalog
+    from .testset import category_counts, load_testset, validate_testset
+    from .vocab import get_vocab
+
+    items = load_testset()
+    if not items:
+        print(f"No test set found at {TESTSET_FILE}")
+        return 1
+    problems = validate_testset(items, get_catalog(), get_vocab())
+    print(f"{len(items)} questions: {category_counts(items)}")
+    for problem in problems:
+        print(f"  problem: {problem}")
+    print("Test set is valid." if not problems else f"{len(problems)} problems found.")
+    return 0 if not problems else 1
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from .engine import Engine
+    from .evaluation import load_run, merge_run, run_evaluation, save_run, score_run
+    from .report import write_report
+    from .testset import load_testset
+
+    settings = get_settings()
+    items = load_testset()
+    if not items:
+        print(f"No test set found at {TESTSET_FILE}")
+        return 1
+    if args.category:
+        items = [i for i in items if i.category == args.category]
+    if args.limit:
+        items = items[: args.limit]
+    setup_ids = [s.strip() for s in args.setups.split(",")] if args.setups else list(settings.setups)
+    unknown = [s for s in setup_ids if s not in settings.setups]
+    if unknown:
+        raise SystemExit(f"Unknown setups: {', '.join(unknown)}")
+
+    async def run():
+        last_printed: dict[str, int] = {}
+
+        def progress(setup_id: str, done: int, total: int) -> None:
+            step = max(1, total // 10)
+            if done == total or done - last_printed.get(setup_id, 0) >= step:
+                last_printed[setup_id] = done
+                print(f"  {setup_id:<18} {done}/{total}", flush=True)
+
+        async with Engine() as engine:
+            status = engine.setup_status()
+            ready = [s for s in setup_ids if not status[s]]
+            for s in setup_ids:
+                if status[s]:
+                    print(f"Skipping {s}: missing {', '.join(status[s])}")
+            if not ready:
+                return []
+            print(f"Running {len(items)} questions on {', '.join(ready)}"
+                  f"{' (cache off)' if args.fresh else ''}{'' if args.no_stability else ' with the stability check'}")
+            return await run_evaluation(
+                engine, items, ready, use_cache=not args.fresh, stability=not args.no_stability, progress=progress
+            )
+
+    records = asyncio.run(run())
+    if not records:
+        print("Nothing was run.")
+        return 1
+    all_items = load_testset()
+    run_file = merge_run(load_run(), records, all_items, settings)
+    save_run(run_file)
+    scored = score_run(run_file, all_items, settings=settings)
+    paths = write_report(run_file, scored, all_items)
+    _print_summary(scored)
+    print(f"\nReport: {paths['report']}")
+    return 0
+
+
+def cmd_report(_: argparse.Namespace) -> int:
+    from .evaluation import load_run, score_run
+    from .report import write_report
+    from .testset import load_testset
+
+    run_file = load_run()
+    if run_file is None:
+        print("No results yet. Run: dmb eval")
+        return 1
+    items = load_testset()
+    scored = score_run(run_file, items)
+    paths = write_report(run_file, scored, items)
+    _print_summary(scored)
+    print(f"\nReport: {paths['report']}")
+    return 0
+
+
+def _print_summary(scored) -> None:
+    print("\nSetup                         Route   Filter  Safety  All     p50 ms  p95 ms  $/1k")
+    for s in scored.summaries.values():
+        def f(v, w=7):
+            return (f"{v}" if v is not None else "n/a").ljust(w)
+
+        print(
+            f"{s.label[:29]:<30}{f(s.route_accuracy)} {f(s.filter_accuracy)} {f(s.safety_recall)} "
+            f"{f(s.all_correct)} {f(s.latency_p50_ms)} {f(s.latency_p95_ms)} {f(s.cost_per_1000_usd)}"
+        )
+    for v in scored.verdicts:
+        print(f"{v.label}: {'recommended' if v.recommended else 'not recommended'}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dmb", description="Decision model benchmark")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -126,6 +233,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fresh", action="store_true", help="Skip the cache and call the models again")
     p.add_argument("--json", action="store_true", help="Also print the full raw prediction")
     p.set_defaults(func=cmd_ask)
+
+    sub.add_parser("validate", help="Check the test set labels").set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("eval", help="Run the test set and write the report")
+    p.add_argument("--setups", help="Comma separated setup ids. Default: all setups with keys")
+    p.add_argument("--fresh", action="store_true", help="Skip the cache and call the models again")
+    p.add_argument("--no-stability", action="store_true", help="Skip the reordered options run")
+    p.add_argument("--limit", type=int, help="Only the first N questions (quick smoke test)")
+    p.add_argument("--category", help="Only one category")
+    p.set_defaults(func=cmd_eval)
+
+    sub.add_parser("report", help="Rescore saved results with the current thresholds").set_defaults(func=cmd_report)
 
     return parser
 

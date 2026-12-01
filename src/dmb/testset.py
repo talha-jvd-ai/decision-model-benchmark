@@ -1,0 +1,57 @@
+"""Load and validate the labelled test set (data/testset/testset.jsonl)."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from pathlib import Path
+
+from .config import TESTSET_FILE
+from .helpers.products import Catalog
+from .schema import TestItem
+from .vocab import Vocab
+
+
+def load_testset(path: Path = TESTSET_FILE) -> list[TestItem]:
+    if not path.is_file():
+        return []
+    items = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            items.append(TestItem.model_validate(json.loads(line)))
+        except Exception as exc:
+            raise ValueError(f"{path.name} line {number}: {exc}") from exc
+    return items
+
+
+def validate_testset(items: list[TestItem], catalog: Catalog, vocab: Vocab) -> list[str]:
+    """Problems that would make scoring unfair. Empty list means the set is clean."""
+    problems: list[str] = []
+    ids = Counter(item.id for item in items)
+    problems += [f"duplicate id {i}" for i, n in ids.items() if n > 1]
+    tag_keys = set(vocab.tag_keys)
+    for item in items:
+        e = item.expected
+        where = f"{item.id}:"
+        if e.action == "ROUTE" and e.route is None:
+            problems.append(f"{where} action ROUTE needs a route")
+        if e.action != "ROUTE" and e.route is not None:
+            problems.append(f"{where} a blocked message should have no route")
+        if item.category == "follow_up" and not item.history:
+            problems.append(f"{where} follow-up item has no history")
+        if e.is_follow_up and not item.history:
+            problems.append(f"{where} is_follow_up is true but there is no history")
+        unknown = set(e.tags) - tag_keys
+        if unknown:
+            problems.append(f"{where} unknown tags {sorted(unknown)}")
+        if e.product_id and len(catalog) and e.product_id not in catalog.by_id:
+            problems.append(f"{where} product_id {e.product_id} is not in the catalog")
+        if e.min_price is not None and e.max_price is not None and e.min_price > e.max_price:
+            problems.append(f"{where} min_price is above max_price")
+    return problems
+
+
+def category_counts(items: list[TestItem]) -> dict[str, int]:
+    return dict(Counter(item.category for item in items))
