@@ -373,7 +373,7 @@ function Detail({
             {shown.length === 0 ? (
               <Notice>No saved result for this question yet. Run it live, or run dmb eval.</Notice>
             ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid gap-4 2xl:grid-cols-2">
                 {shown.map((r) => (
                   <DecisionCard
                     key={r.setup_id}
@@ -384,6 +384,7 @@ function Detail({
                     productName={productName}
                     expectedProduct={e.product_id ? products[e.product_id] : null}
                     hasHistory={item.history.length > 0}
+                    message={item.message}
                   />
                 ))}
               </div>

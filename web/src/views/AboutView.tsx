@@ -1,6 +1,53 @@
 import type { Status } from '../api'
 import { Panel, SetupName } from '../ui'
 
+const GLOSSARY: [string, string][] = [
+  [
+    'LLM router',
+    'The current design. A small LLM reads the message and writes out every decision in one reply. Accurate and flexible, but it has to generate text, which takes about 3 seconds.',
+  ],
+  [
+    'Decision model',
+    'A model that only answers fixed questions with a probability (Jev, OpenAI Decisions, Clef-flash). It writes no text, which is why it is fast, but it cannot copy a price or a product name out of a message.',
+  ],
+  [
+    'Probability',
+    'How sure the model is, from 0 to 1. 0.95 on "Attack or injection" means the model is 95% sure the message is an attack.',
+  ],
+  [
+    'Threshold',
+    'The cut-off that turns a probability into a yes or no. With 0.50, anything at 0.50 or more counts as yes. It is the black tick on each bar. Raising it makes a model say yes less often.',
+  ],
+  [
+    'Route',
+    'Where the message goes next: catalog lookup (find products by name, form, price or tag), health search (find products for a health need), about the assistant, or off topic.',
+  ],
+  [
+    'Filters',
+    'What narrows the catalog search: form (gummy, capsule), dietary tags (vegan, gluten free), sort order and price limits.',
+  ],
+  [
+    'Price reader',
+    'A small piece of code that reads limits like "under $20" from the message, because decision models cannot copy numbers.',
+  ],
+  [
+    'Product matcher',
+    'A small piece of code that finds the catalog product a message names, such as "Solgar Zinc 50 MG". It scores each product from 0 to 100 and picks one only at 88 or more with a clear lead. Low scores just mean nothing matched.',
+  ],
+  [
+    'Rewrite',
+    'For a follow-up like "which one is cheapest?", a small LLM first turns it into a full question so the search knows what "one" means. Decision models need this extra LLM call; the LLM router does it in the same reply.',
+  ],
+  [
+    'Saved answer',
+    'A reply stored from an earlier identical request, so asking again is free. It keeps the time of the original call.',
+  ],
+  ['Everything correct', 'The share of test questions where every scored decision matched the expected answer.'],
+  ['p50 and p95', 'p50 is the time of a typical message. p95 is the time of the slowest 1 in 20 messages.'],
+  ['Stable', 'The model gave the same decision when its answer options were listed in a different order.'],
+  ['Calibration', 'Whether a model is right more often when it says it is more confident.'],
+]
+
 export default function AboutView({ status }: { status: Status }) {
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -54,6 +101,16 @@ export default function AboutView({ status }: { status: Status }) {
             timing is the timing of the original call.
           </li>
         </ul>
+
+        <h2 className="mt-6 text-[18px] font-bold">Words used on this site</h2>
+        <dl className="mt-2 flex flex-col gap-3">
+          {GLOSSARY.map(([term, meaning]) => (
+            <div key={term}>
+              <dt className="font-semibold">{term}</dt>
+              <dd className="text-ink-2">{meaning}</dd>
+            </div>
+          ))}
+        </dl>
 
         <h2 className="mt-6 text-[18px] font-bold">Ways to test</h2>
         <ul className="mt-2 list-disc pl-5">

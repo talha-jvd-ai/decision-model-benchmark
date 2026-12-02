@@ -231,9 +231,9 @@ export default function TryView({
               )}
               <p className="text-[18px] font-bold leading-snug">{asked.message}</p>
             </div>
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-2">
               {results.map((r) => (
-                <DecisionCard key={r.setup_id} result={r} thresholds={thresholds} status={status} />
+                <DecisionCard key={r.setup_id} result={r} thresholds={thresholds} status={status} message={asked.message} hasHistory={asked.history.length > 0} />
               ))}
             </div>
           </>

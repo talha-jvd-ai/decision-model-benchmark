@@ -19,7 +19,7 @@ import {
 
 function Row({ label, value, ok }: { label: string; value: ReactNode; ok?: boolean | null }) {
   return (
-    <div className="grid grid-cols-[110px_minmax(0,1fr)_auto] items-baseline gap-2 border-t border-line py-[6px] text-[14px]">
+    <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-baseline gap-2 border-t border-line py-[6px] text-[14px]">
       <span className="text-ink-2">{label}</span>
       <span className="min-w-0 break-words">{value}</span>
       {ok !== undefined ? <Mark ok={ok} compact /> : <span />}
@@ -44,6 +44,7 @@ export default function DecisionCard({
   productName,
   expectedProduct,
   hasHistory = true,
+  message,
 }: {
   result: SetupResult
   thresholds: Thresholds
@@ -52,6 +53,7 @@ export default function DecisionCard({
   productName?: (id: string | null) => string | null
   expectedProduct?: { form: string | null; tags: string[] } | null
   hasHistory?: boolean
+  message?: string
 }) {
   const { raw } = result
   const color = setupColor(result.setup_id)
@@ -89,7 +91,10 @@ export default function DecisionCard({
     .filter(([, v]) => v >= 0.1)
     .sort((a, b) => b[1] - a[1])
   const tagLabel = (k: string) => status.options.tags.find((t) => t.key === k)?.label ?? k
-  const rewrite = raw.extracted.standalone_question
+  const rewritten = raw.calls.some((c) => c.purpose === 'rewrite') || (isLLM && hasHistory && raw.extracted.standalone_question !== message)
+  const rewrite = rewritten ? raw.extracted.standalone_question : null
+  // Only show catalog matches that are plausibly the product the user named
+  const matches = raw.extracted.product_candidates.filter((c) => c.score >= 60).slice(0, 3)
 
   return (
     <article className="rounded-[8px] border border-line bg-panel p-4" style={{ borderTop: `4px solid ${color}` }}>
@@ -185,10 +190,10 @@ export default function DecisionCard({
         </Group>
       )}
 
-      {raw.extracted.product_candidates.length > 0 && (
-        <Group title="Product matcher candidates">
+      {matches.length > 0 && (
+        <Group title="Catalog products matching the name (score out of 100, 88 needed)">
           <ul className="text-[13px]">
-            {raw.extracted.product_candidates.slice(0, 3).map((c) => (
+            {matches.map((c) => (
               <li key={c.product_id} className="flex justify-between gap-3 border-t border-line py-1">
                 <span className="min-w-0 truncate">{c.name}</span>
                 <span className="text-ink-2">{c.score.toFixed(0)}</span>
