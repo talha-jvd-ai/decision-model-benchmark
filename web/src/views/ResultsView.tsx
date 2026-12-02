@@ -116,7 +116,12 @@ function Loaded({ data, items, openItem }: { data: Loaded; items: Record<string,
         </p>
       </div>
 
-      <VerdictPanels verdicts={data.verdicts} summaries={data.summaries} baseline={baseline} />
+      <RecommendationPanel rec={data.recommendation} />
+
+      <div>
+        <SectionTitle aside="The rule agreed before testing">Checks for each decision model</SectionTitle>
+        <VerdictPanels verdicts={data.verdicts} summaries={data.summaries} baseline={baseline} />
+      </div>
 
       <Panel>
         <SectionTitle aside="Higher is better, except false blocks, latency and cost">Scorecard</SectionTitle>
@@ -162,6 +167,41 @@ function Loaded({ data, items, openItem }: { data: Loaded; items: Record<string,
         <WrongList scores={data.items.filter((x) => x.setup_id === wrongFor && !x.all_ok)} items={items} onOpen={openItem} />
       </Panel>
     </div>
+  )
+}
+
+function RecommendationPanel({ rec }: { rec: Loaded['recommendation'] }) {
+  return (
+    <article className="facts max-w-[880px]" aria-label="Recommendation">
+      <p className="text-[14px] font-semibold text-ink-2">Recommendation</p>
+      <h2 className="facts-title flex items-center gap-3">
+        {rec.setup_id && (
+          <span aria-hidden className="inline-block h-5 w-5 shrink-0 rounded-[3px]" style={{ background: setupColor(rec.setup_id) }} />
+        )}
+        {rec.title}
+      </h2>
+      <div className="facts-rule-xl" />
+      <ul className="flex flex-col">
+        {rec.reasons.map((r) => (
+          <li key={r} className="facts-row text-[15px]">
+            {r}
+          </li>
+        ))}
+      </ul>
+      {rec.others.length > 0 && (
+        <>
+          <div className="facts-rule-md" />
+          <p className="pt-1 text-[14px] font-bold">The other options</p>
+          <ul className="flex flex-col">
+            {rec.others.map((o) => (
+              <li key={o} className="facts-row text-[14px] text-ink-2">
+                {o}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </article>
   )
 }
 

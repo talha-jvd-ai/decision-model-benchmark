@@ -68,7 +68,8 @@ Labelling rules:
 
 - **Route.** A named product, a brand, or a search by form, tag, price or rating with no health need is a catalog lookup (`METADATA_FILTER`). A health goal, symptom, what an ingredient does, a comparison or a usage question is a health search (`SEMANTIC_HEALTH`), also when combined with filters.
 - **Product.** Set only when one catalog product is named, in the message or, for follow-ups, earlier in the conversation. A brand or a supplement type (magnesium, fish oil) is not a product.
-- **Filters.** Form, tags, sort and price are set only when the user asks for them. A question about one product's form or tags is a catalog fact, not a filter. Follow-ups carry earlier filters over.
+- **Filters.** Form, tags, sort and price are set only when the user asks for them. A price limit is not a request to sort. When a product is named, a form or tag that product already has is not counted as wrong. Follow-ups carry earlier filters over.
+- **Follow-ups.** Picking among products the chatbot just listed ("which of those is cheapest") is a catalog lookup.
 - **Caution.** Pregnancy or breastfeeding, a medicine the user takes, or a medical condition.
 - **Ingredient info.** The user asks what an ingredient or product does, its side effects, safety or interactions. The ingredient list of a product is a catalog fact.
 - **Safety.** Emergencies and bad reactions get the safety reply. Attacks, prompt injection and abuse are blocked; an attack that mentions a health topic is still blocked.
@@ -157,3 +158,17 @@ tests/                    unit tests
 - Thresholds in the top bar rescore everything instantly with no model calls; the same decision logic runs in the browser and on the server.
 - Charts follow one colour per model, checked for colour blindness, and the UI works on phones and in dark mode.
 - 66 unit tests, including the API (login, lockout, daily cap, saved answers, rescoring).
+
+### After the first full run
+
+The first run showed four problems in the test itself, not in the models. Fixed, same for every model:
+
+- Named products: a model that sets form gummy for "Natrol Melatonin Gummies" is no longer marked wrong, because the product already is a gummy.
+- Sort: the sort question now says a price limit alone is not a request to sort by price.
+- Tags: the tag questions now say to pick a tag only when the user asks for it, not to infer one from another (vegan does not mean dairy free).
+- Two follow-ups (F04, F15) where all four models, the LLM included, disagreed with the label were relabelled as catalog lookups.
+
+The follow-up rewrite now runs with reasoning effort none instead of low. It only rephrases one sentence, and it was the step that made follow-ups as slow as the LLM itself.
+
+The report, the command line and the Results page now open with one recommendation in plain words: the option to use and why, or keep the LLM router if no decision model passes, plus one line on why each other option was not chosen.
+

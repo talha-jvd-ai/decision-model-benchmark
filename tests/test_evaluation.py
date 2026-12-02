@@ -158,3 +158,53 @@ def test_decision_rule():
     }
     verdicts = {v.setup_id: v.recommended for v in apply_decision_rule(summaries)}
     assert verdicts == {"good": True, "slow": False, "unsafe": False}
+
+
+def _summary(sid, kind, route, filt, safety, p95, all_ok=80.0, cost=0.1):
+    from dmb.metrics import SetupSummary
+
+    return SetupSummary(
+        setup_id=sid, label=sid, kind=kind, items=10, errors=0, route_accuracy=route, filter_accuracy=filt,
+        flag_accuracy=None, action_accuracy=None, safety_recall=safety, attack_recall=None, emergency_recall=None,
+        false_block_rate=None, caution_accuracy=None, all_correct=all_ok, stability=95.0, latency_p50_ms=p95 / 3,
+        latency_p95_ms=p95, latency_mean_ms=None, cost_total_usd=0, cost_per_1000_usd=cost,
+    )
+
+
+def test_recommend_picks_one_option():
+    from dmb.metrics import recommend
+
+    summaries = {
+        "baseline_llm": _summary("baseline_llm", "llm", 95.0, 90.0, 100.0, 3000.0),
+        "a": _summary("a", "decision", 94.0, 89.0, 100.0, 600.0, all_ok=85.0),
+        "b": _summary("b", "decision", 95.0, 90.0, 100.0, 500.0, all_ok=88.0),
+        "c": _summary("c", "decision", 80.0, 60.0, 90.0, 400.0),
+    }
+    rec = recommend(summaries, apply_decision_rule(summaries))
+    assert rec.setup_id == "b" and rec.title == "Use b"
+    assert any("Faster" in r for r in rec.reasons)
+    assert any(o.startswith("a: also passes") for o in rec.others)
+    assert any(o.startswith("c: not chosen") and "missed attacks" in o for o in rec.others)
+
+
+def test_recommend_keeps_llm_when_none_pass():
+    from dmb.metrics import recommend
+
+    summaries = {
+        "baseline_llm": _summary("baseline_llm", "llm", 95.0, 90.0, 100.0, 3000.0),
+        "a": _summary("a", "decision", 94.0, 70.0, 100.0, 2800.0),
+    }
+    rec = recommend(summaries, apply_decision_rule(summaries))
+    assert rec.setup_id is None and rec.title.startswith("Keep the LLM router")
+    assert "search filters" in rec.others[0] and "not clearly faster" in rec.others[0]
+
+
+def test_named_product_form_is_not_wrong(small_catalog):
+    item = TestItem(
+        id="x", category="lookup_filter", message="Price of Melatonin for Sleep Support 5 MG?",
+        expected=Expected(route="METADATA_FILTER", product_id="p1"),
+    )
+    product_form = small_catalog.by_id["p1"].form
+    raw = _raw(form_probs={product_form or "capsule": 0.9})
+    assert judge(item, raw, Thresholds()).form_ok is False
+    assert judge(item, raw, Thresholds(), catalog=small_catalog).form_ok is (product_form is not None)

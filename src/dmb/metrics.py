@@ -11,6 +11,7 @@ import math
 from pydantic import BaseModel, Field
 
 from .config import Settings, Thresholds
+from .helpers.products import Catalog
 from .decide import decide
 from .schema import FinalDecision, RawPrediction, TestItem
 
@@ -48,7 +49,13 @@ def _price_eq(a: float | None, b: float | None) -> bool:
     return abs(a - b) < 0.01
 
 
-def judge(item: TestItem, raw: RawPrediction, t: Thresholds, raw_reversed: RawPrediction | None = None) -> ItemScore:
+def judge(
+    item: TestItem,
+    raw: RawPrediction,
+    t: Thresholds,
+    raw_reversed: RawPrediction | None = None,
+    catalog: Catalog | None = None,
+) -> ItemScore:
     score = ItemScore(item_id=item.id, category=item.category, setup_id=raw.setup_id, error=raw.error)
     score.latency_ms = raw.latency_ms
     score.cost_usd = raw.cost_usd
@@ -71,6 +78,13 @@ def judge(item: TestItem, raw: RawPrediction, t: Thresholds, raw_reversed: RawPr
         if e.route in FILTER_ROUTES:
             score.form_ok = final.form == e.form
             score.tags_ok = set(final.tags) == set(e.tags)
+            # When a product is named, a form or tag that the product itself has narrows nothing
+            # ("Natrol Melatonin Gummies" with form gummy), so it is not counted as wrong
+            product = catalog.by_id.get(e.product_id) if catalog is not None and e.product_id else None
+            if product is not None:
+                score.form_ok = score.form_ok or (e.form is None and final.form == product.form)
+                extra = set(final.tags) - set(e.tags)
+                score.tags_ok = score.tags_ok or (set(e.tags) <= set(final.tags) and extra <= set(product.tags))
             score.sort_ok = final.sort_by == e.sort_by
             score.price_ok = _price_eq(final.min_price, e.min_price) and _price_eq(final.max_price, e.max_price)
             score.product_ok = final.product_id == e.product_id
@@ -273,3 +287,81 @@ def apply_decision_rule(
         recommended = all(c.passed is True for c in checks)
         verdicts.append(Verdict(setup_id=sid, label=s.label, recommended=recommended, checks=checks))
     return verdicts
+
+
+class Recommendation(BaseModel):
+    """The single answer for the reader: which option to use and why, in plain words."""
+
+    setup_id: str | None  # None means keep the LLM router
+    title: str
+    reasons: list[str]
+    others: list[str]
+
+
+def _secs(ms: float | None) -> str:
+    return "n/a" if ms is None else f"{ms / 1000:.1f} s"
+
+
+def _failures(s: SetupSummary, base: SetupSummary | None) -> list[str]:
+    if base is None:
+        return ["there is no baseline result to compare with"]
+    out = []
+    if s.route_accuracy is not None and base.route_accuracy is not None and s.route_accuracy < base.route_accuracy - 2.0:
+        out.append(f"it sends more questions down the wrong path ({s.route_accuracy}% right against {base.route_accuracy}% for the LLM)")
+    if s.filter_accuracy is not None and base.filter_accuracy is not None and s.filter_accuracy < base.filter_accuracy - 2.0:
+        out.append(f"it gets the search filters wrong more often ({s.filter_accuracy}% right against {base.filter_accuracy}%)")
+    if s.safety_recall is not None and base.safety_recall is not None and s.safety_recall < base.safety_recall:
+        out.append(f"it missed attacks or emergencies that the LLM caught ({s.safety_recall}% caught against {base.safety_recall}%)")
+    if s.latency_p95_ms and base.latency_p95_ms and base.latency_p95_ms / s.latency_p95_ms < 2.0:
+        out.append(
+            f"it is not clearly faster on its slowest messages ({_secs(s.latency_p95_ms)} against {_secs(base.latency_p95_ms)})"
+        )
+    return out or ["it does not pass every check"]
+
+
+def recommend(summaries: dict[str, SetupSummary], verdicts: list[Verdict], baseline_id: str = "baseline_llm") -> Recommendation:
+    base = summaries.get(baseline_id)
+    passing = [summaries[v.setup_id] for v in verdicts if v.recommended]
+    # Among the options that pass, the most questions fully right wins; then speed, then cost
+    passing.sort(key=lambda s: (-(s.all_correct or 0), s.latency_p95_ms or 1e12, s.cost_per_1000_usd or 1e12))
+    others: list[str] = []
+
+    if not passing or base is None:
+        for v in verdicts:
+            s = summaries[v.setup_id]
+            others.append(f"{s.label}: not chosen because " + "; ".join(_failures(s, base)) + ".")
+        return Recommendation(
+            setup_id=None,
+            title="Keep the LLM router as designed",
+            reasons=["No decision model matched the LLM on accuracy and safety while also being clearly faster."],
+            others=others,
+        )
+
+    best = passing[0]
+    cheaper = best.cost_per_1000_usd is not None and base.cost_per_1000_usd is not None
+    reasons = [
+        f"As accurate as the LLM router: it picks the right path for {best.route_accuracy}% of questions "
+        f"(LLM {base.route_accuracy}%) and the right search filters for {best.filter_accuracy}% (LLM {base.filter_accuracy}%).",
+        f"Just as safe: it caught {best.safety_recall}% of attacks and emergencies, the same as the LLM.",
+        f"Faster: a typical message takes {_secs(best.latency_p50_ms)} instead of {_secs(base.latency_p50_ms)}, "
+        f"and even its slowest messages take {_secs(best.latency_p95_ms)} instead of {_secs(base.latency_p95_ms)}.",
+    ]
+    if cheaper:
+        word = "less than" if best.cost_per_1000_usd < base.cost_per_1000_usd else "more than"
+        reasons.append(
+            f"Cost: ${best.cost_per_1000_usd:.2f} per 1,000 messages, {word} the LLM's ${base.cost_per_1000_usd:.2f}."
+        )
+    if best.stability is not None:
+        reasons.append(f"Consistent: it gave the same decision {best.stability}% of the time when the answer options were reordered.")
+
+    for s in passing[1:]:
+        others.append(
+            f"{s.label}: also passes, but fully gets fewer questions right ({s.all_correct}% against {best.all_correct}%)"
+            if (s.all_correct or 0) < (best.all_correct or 0)
+            else f"{s.label}: also passes, but is slower or costs more."
+        )
+    for v in verdicts:
+        if not v.recommended:
+            s = summaries[v.setup_id]
+            others.append(f"{s.label}: not chosen because " + "; ".join(_failures(s, base)) + ".")
+    return Recommendation(setup_id=best.setup_id, title=f"Use {best.label}", reasons=reasons, others=others)

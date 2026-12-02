@@ -252,8 +252,12 @@ def _print_summary(scored) -> None:
             f"{s.label[:29]:<30}{f(s.route_accuracy)} {f(s.filter_accuracy)} {f(s.safety_recall)} "
             f"{f(s.all_correct)} {f(s.latency_p50_ms)} {f(s.latency_p95_ms)} {f(s.cost_per_1000_usd)}"
         )
-    for v in scored.verdicts:
-        print(f"{v.label}: {'recommended' if v.recommended else 'not recommended'}")
+    rec = scored.recommendation
+    print(f"\nRecommendation: {rec.title}")
+    for reason in rec.reasons:
+        print(f"  - {reason}")
+    for other in rec.others:
+        print(f"  * {other}")
 
 
 def build_parser() -> argparse.ArgumentParser:

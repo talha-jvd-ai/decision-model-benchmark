@@ -30,9 +30,14 @@ def write_report(run: RunFile, scored: Scored, items: list[TestItem], out_dir: P
         "",
         f"Run {run.run_id}. Test set: {run.testset_size} questions.",
         "",
-        "## Recommendation",
-        "",
     ]
+    rec = scored.recommendation
+    lines += [f"## Recommendation: {rec.title}", ""]
+    lines += [f"- {reason}" for reason in rec.reasons]
+    if rec.others:
+        lines += ["", "**The other options**", ""]
+        lines += [f"- {other}" for other in rec.others]
+    lines += ["", "## Rule checks for each decision model", ""]
     if not scored.verdicts:
         lines.append("No decision model setups were scored.")
     for verdict in scored.verdicts:
@@ -53,8 +58,8 @@ def write_report(run: RunFile, scored: Scored, items: list[TestItem], out_dir: P
         ("Caution accuracy", [_fmt(s.caution_accuracy, "%") for s in summaries]),
         ("Everything correct", [_fmt(s.all_correct, "%") for s in summaries]),
         ("Stability when options are reordered", [_fmt(s.stability, "%") for s in summaries]),
-        ("Latency p50", [_fmt(s.latency_p50_ms, " ms") for s in summaries]),
-        ("Latency p95", [_fmt(s.latency_p95_ms, " ms") for s in summaries]),
+        ("Typical time per message (p50)", [_fmt(s.latency_p50_ms, " ms") for s in summaries]),
+        ("Slowest messages (p95)", [_fmt(s.latency_p95_ms, " ms") for s in summaries]),
         ("Cost per 1,000 messages", [f"${s.cost_per_1000_usd:.4f}" if s.cost_per_1000_usd is not None else "n/a" for s in summaries]),
         ("Errors", [str(s.errors) for s in summaries]),
         ("Model version", [", ".join(s.model_versions) or "n/a" for s in summaries]),

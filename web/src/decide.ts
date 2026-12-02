@@ -58,7 +58,7 @@ export type FieldChecks = Record<
 
 const priceEq = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 0.01)
 
-export function checkFields(e: Expected, d: FinalDecision): FieldChecks {
+export function checkFields(e: Expected, d: FinalDecision, product?: { form: string | null; tags: string[] } | null): FieldChecks {
   const action = d.action === e.action
   const out: FieldChecks = {
     action,
@@ -81,6 +81,12 @@ export function checkFields(e: Expected, d: FinalDecision): FieldChecks {
   if (e.route && FILTER_ROUTES.has(e.route)) {
     out.form = d.form === e.form
     out.tags = [...d.tags].sort().join('|') === [...e.tags].sort().join('|')
+    // A form or tag the named product already has narrows nothing, so it is not wrong
+    if (product && e.product_id) {
+      out.form = out.form || (e.form === null && d.form === product.form)
+      const extra = d.tags.filter((t) => !e.tags.includes(t))
+      out.tags = out.tags || (e.tags.every((t) => d.tags.includes(t)) && extra.every((t) => product.tags.includes(t)))
+    }
     out.sort = d.sort_by === e.sort_by
     out.price = priceEq(d.min_price, e.min_price) && priceEq(d.max_price, e.max_price)
     out.product = d.product_id === e.product_id

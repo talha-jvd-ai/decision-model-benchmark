@@ -42,12 +42,14 @@ export default function DecisionCard({
   status,
   expected,
   productName,
+  expectedProduct,
 }: {
   result: SetupResult
   thresholds: Thresholds
   status: Status
   expected?: Expected
   productName?: (id: string | null) => string | null
+  expectedProduct?: { form: string | null; tags: string[] } | null
 }) {
   const { raw } = result
   const color = setupColor(result.setup_id)
@@ -75,7 +77,7 @@ export default function DecisionCard({
   }
 
   const d = decide(raw, thresholds)
-  const checks = expected ? checkFields(expected, d) : null
+  const checks = expected ? checkFields(expected, d, expectedProduct) : null
   const ok = (k: keyof NonNullable<typeof checks>) => (checks ? checks[k] : undefined)
   const product = d.product_id ? (productName?.(d.product_id) ?? raw.extracted.product_name ?? d.product_id) : 'None'
   const topForms = Object.entries(raw.form_probs)

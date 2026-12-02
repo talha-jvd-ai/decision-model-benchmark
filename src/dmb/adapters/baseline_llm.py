@@ -14,7 +14,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from ..config import SetupConfig
-from ..questions import CONTEXT, FLAG_QUESTIONS, FORM_OPTIONS, ROUTE_OPTIONS, SORT_OPTIONS
+from ..questions import CONTEXT, FLAG_QUESTIONS, FORM_OPTIONS, ROUTE_OPTIONS, SORT_OPTIONS, TAG_RULE
 from ..schema import FORMS, NO_FORM, ROUTES, SORTS, Turn
 from ..vocab import Vocab
 from .common import AdapterError
@@ -46,7 +46,7 @@ def build_output_model(vocab: Vocab) -> type[BaseModel]:
         ),
         needs_ingredient_info=(bool, Field(description=_FLAGS["needs_ingredient_info"])),
         form=(Literal[FORMS] | None, Field(description="The product form the user asks for, or null if none."),),  # type: ignore[valid-type]
-        tags=(list[tag_type], Field(description="Dietary tags the user requires, only from the allowed list.")),
+        tags=(list[tag_type], Field(description=f"Dietary tags the user requires, only from the allowed list. {TAG_RULE}")),
         sort_by=(Literal[SORTS], Field(description="How the user wants products ordered.")),  # type: ignore[valid-type]
         min_price=(float | None, Field(description="Lowest price in US dollars the user asks for, or null.")),
         max_price=(float | None, Field(description="Highest price in US dollars the user asks for, or null.")),
@@ -64,7 +64,7 @@ def build_instructions(vocab: Vocab) -> str:
         f"Routes:\n{routes}\n\n"
         f"Forms (use null when no form is asked for):\n{forms}\n\n"
         f"Sort orders:\n{sorts}\n\n"
-        f"Allowed dietary tags: {tags}\n"
+        f"Allowed dietary tags: {tags}\nTags: {TAG_RULE}\n"
     )
 
 

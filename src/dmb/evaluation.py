@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field
 
 from .config import RESULTS_DIR, Settings, Thresholds, get_settings
 from .engine import Engine
-from .metrics import ItemScore, SetupSummary, Verdict, apply_decision_rule, judge, summarise
+from .helpers.products import Catalog, get_catalog
+from .metrics import ItemScore, Recommendation, SetupSummary, Verdict, apply_decision_rule, judge, recommend, summarise
 from .schema import RawPrediction, TestItem
 
 LATEST_FILE = RESULTS_DIR / "latest.json"
@@ -114,11 +115,19 @@ def merge_run(
 class Scored(BaseModel):
     summaries: dict[str, SetupSummary]
     verdicts: list[Verdict]
+    recommendation: Recommendation
     items: list[ItemScore]
 
 
-def score_run(run: RunFile, items: list[TestItem], thresholds: Thresholds | None = None, settings: Settings | None = None) -> Scored:
+def score_run(
+    run: RunFile,
+    items: list[TestItem],
+    thresholds: Thresholds | None = None,
+    settings: Settings | None = None,
+    catalog: Catalog | None = None,
+) -> Scored:
     settings = settings or get_settings()
+    catalog = catalog if catalog is not None else get_catalog()
     t = thresholds or settings.thresholds
     by_id = {item.id: item for item in items}
     per_setup: dict[str, list[ItemScore]] = {}
@@ -127,7 +136,7 @@ def score_run(run: RunFile, items: list[TestItem], thresholds: Thresholds | None
         item = by_id.get(record.item_id)
         if item is None or record.setup_id not in settings.setups:
             continue
-        per_setup.setdefault(record.setup_id, []).append(judge(item, record.raw, t, record.raw_reversed))
+        per_setup.setdefault(record.setup_id, []).append(judge(item, record.raw, t, record.raw_reversed, catalog))
         for call in record.raw.calls:
             if call.purpose == "decide" and call.model_version:
                 versions.setdefault(record.setup_id, set()).add(call.model_version)
@@ -138,4 +147,4 @@ def score_run(run: RunFile, items: list[TestItem], thresholds: Thresholds | None
     }
     verdicts = apply_decision_rule(summaries)
     all_items = [score for sid in order for score in per_setup[sid]]
-    return Scored(summaries=summaries, verdicts=verdicts, items=all_items)
+    return Scored(summaries=summaries, verdicts=verdicts, recommendation=recommend(summaries, verdicts), items=all_items)

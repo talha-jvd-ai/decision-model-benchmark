@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   api,
+  type CatalogProduct,
   type Expected,
   type ItemScore,
   type LiveCalls,
@@ -26,7 +27,7 @@ import {
   routeLabel,
 } from '../ui'
 
-type Products = Record<string, { name: string; brand: string | null; price: number | null }>
+type Products = Record<string, CatalogProduct>
 
 function expectedSummary(e: Expected, products: Products, tagLabel: (k: string) => string): string {
   if (e.action !== 'ROUTE') return ACTION_LABEL[e.action]
@@ -373,7 +374,15 @@ function Detail({
             ) : (
               <div className="grid gap-4 lg:grid-cols-2">
                 {shown.map((r) => (
-                  <DecisionCard key={r.setup_id} result={r} thresholds={thresholds} status={status} expected={e} productName={productName} />
+                  <DecisionCard
+                    key={r.setup_id}
+                    result={r}
+                    thresholds={thresholds}
+                    status={status}
+                    expected={e}
+                    productName={productName}
+                    expectedProduct={e.product_id ? products[e.product_id] : null}
+                  />
                 ))}
               </div>
             )}

@@ -200,6 +200,7 @@ export type SetupSummary = {
 
 export type RuleCheck = { name: string; passed: boolean | null; detail: string }
 export type Verdict = { setup_id: string; label: string; recommended: boolean; checks: RuleCheck[] }
+export type Recommendation = { setup_id: string | null; title: string; reasons: string[]; others: string[] }
 
 export type ResultsPayload =
   | { available: false }
@@ -209,6 +210,7 @@ export type ResultsPayload =
       thresholds: Thresholds
       summaries: Record<string, SetupSummary>
       verdicts: Verdict[]
+      recommendation: Recommendation
       items: ItemScore[]
     }
 
@@ -218,6 +220,8 @@ export type MatchResult = {
   candidates: { product_id: string; name: string; score: number }[]
   ambiguous: boolean
 }
+
+export type CatalogProduct = { name: string; brand: string | null; price: number | null; form: string | null; tags: string[] }
 
 export class ApiError extends Error {
   status: number
@@ -267,7 +271,7 @@ export const api = {
     request<{
       items: TestItem[]
       categories: Record<string, number>
-      products: Record<string, { name: string; brand: string | null; price: number | null }>
+      products: Record<string, CatalogProduct>
     }>('/api/testset'),
   runItem: (id: string, body: { setups: string[]; fresh: boolean; thresholds: Thresholds }) =>
     post<{ item: TestItem; results: SetupResult[]; live_calls: LiveCalls }>(`/api/testset/${encodeURIComponent(id)}/run`, body),

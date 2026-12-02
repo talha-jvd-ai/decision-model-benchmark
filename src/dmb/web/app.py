@@ -299,7 +299,7 @@ def create_app(
         items = load_testset()
         ids = {i.expected.product_id for i in items if i.expected.product_id}
         products = {
-            pid: {"name": p.short_name or p.name, "brand": p.brand, "price": p.price}
+            pid: {"name": p.short_name or p.name, "brand": p.brand, "price": p.price, "form": p.form, "tags": p.tags}
             for pid in ids
             if (p := engine.catalog.by_id.get(pid))
         }
@@ -320,16 +320,16 @@ def create_app(
         results = []
         for raw in raws:
             entry = present(raw, t)
-            entry["score"] = judge(item, raw, t).model_dump(exclude={"final"})
+            entry["score"] = judge(item, raw, t, catalog=engine.catalog).model_dump(exclude={"final"})
             results.append(entry)
         return {"item": item.model_dump(), "results": results, "live_calls": budget.as_dict()}
 
-    def scored_payload(t: Thresholds | None) -> dict[str, Any]:
+    def scored_payload(t: Thresholds | None, engine: Engine) -> dict[str, Any]:
         run = load_run()
         if run is None:
             return {"available": False}
         items = load_testset()
-        scored = score_run(run, items, thresholds=t, settings=settings)
+        scored = score_run(run, items, thresholds=t, settings=settings, catalog=engine.catalog)
         return {
             "available": True,
             "run": {"run_id": run.run_id, "created_at": run.created_at, "setups": run.setups, "testset_size": run.testset_size},
@@ -338,12 +338,12 @@ def create_app(
         }
 
     @app.get("/api/results", dependencies=[Depends(require_login)])
-    async def results() -> dict[str, Any]:
-        return scored_payload(None)
+    async def results(engine: Engine = Depends(engine_of)) -> dict[str, Any]:
+        return scored_payload(None, engine)
 
     @app.post("/api/results/score", dependencies=[Depends(require_login)])
-    async def rescore(body: ScoreBody) -> dict[str, Any]:
-        return scored_payload(body.thresholds)
+    async def rescore(body: ScoreBody, engine: Engine = Depends(engine_of)) -> dict[str, Any]:
+        return scored_payload(body.thresholds, engine)
 
     @app.get("/api/results/item/{item_id}", dependencies=[Depends(require_login)])
     async def result_item(item_id: str) -> dict[str, Any]:

@@ -99,15 +99,21 @@ FORM_OPTIONS: dict[str, str] = {
 }
 
 SORT_OPTIONS: dict[str, str] = {
-    "relevance": "No ordering is asked for",
-    "price_asc": "Cheapest first, lowest price or most affordable",
+    "relevance": "No ordering is asked for. A price limit such as under $20 is not a request to sort by price",
+    "price_asc": "The user asks for the cheapest or lowest priced products first",
     "price_desc": "Most expensive first or premium",
     "rating": "Best rated, top reviewed or most popular first",
 }
 
 
+TAG_RULE = (
+    "Only when the user asks for it in their own words. Do not infer one tag from another "
+    "(vegan does not mean dairy free) or from the type of product."
+)
+
+
 def tag_question(key: str, label: str) -> Noul:
-    return Noul(f"tag_{key}", f"The user requires products that are {label}.")
+    return Noul(f"tag_{key}", f"The user requires products that are {label}. {TAG_RULE}")
 
 
 def build_questions(vocab: Vocab, reverse_options: bool = False) -> list[Question]:
