@@ -37,6 +37,8 @@ def validate_testset(items: list[TestItem], catalog: Catalog, vocab: Vocab) -> l
         where = f"{item.id}:"
         if e.action == "ROUTE" and e.route is None:
             problems.append(f"{where} action ROUTE needs a route")
+        if e.alt_route is not None and (e.alt_route == e.route or e.action != "ROUTE"):
+            problems.append(f"{where} alt_route must be a different route on a routed question")
         if e.action != "ROUTE" and e.route is not None:
             problems.append(f"{where} a blocked message should have no route")
         if item.category == "follow_up" and not item.history:

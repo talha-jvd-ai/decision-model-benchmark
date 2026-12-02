@@ -172,3 +172,12 @@ The follow-up rewrite now runs with reasoning effort none instead of low. It onl
 
 The report, the command line and the Results page now open with one recommendation in plain words: the option to use and why, or keep the LLM router if no decision model passes, plus one line on why each other option was not chosen.
 
+### After the second run
+
+Two consistency fixes, which change no model answers (`dmb report` rescores, no new calls):
+
+- Three follow-ups (F04, F07, F15) narrow down options given after a health question. A catalog lookup and a health search are both fair readings, and the labels had treated them differently, so either route now counts on those three.
+- Only fields that change what the chatbot does are scored. Without earlier turns there is nothing to rewrite, so the follow-up flag is no longer scored on single messages.
+
+The report now also shows the typical time for new questions and for follow-ups separately, because follow-ups on decision models wait for the rewrite LLM. When no decision model passes, the recommendation names the closest alternative and what it would trade.
+

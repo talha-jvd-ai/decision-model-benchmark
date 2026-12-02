@@ -71,10 +71,13 @@ def judge(
     if e.action != "ROUTE":
         score.all_ok = score.action_ok
     else:
-        score.route_ok = score.action_ok and final.route == e.route
+        score.route_ok = score.action_ok and final.route in {e.route, e.alt_route}
         score.caution_ok = final.needs_caution == e.needs_caution
-        score.follow_up_ok = final.is_follow_up == e.is_follow_up
-        checks = [score.route_ok, score.caution_ok, score.follow_up_ok]
+        # Only fields that change what the chatbot does are scored. Without earlier turns
+        # there is nothing to rewrite, so the follow-up flag has no effect there.
+        if item.history:
+            score.follow_up_ok = final.is_follow_up == e.is_follow_up
+        checks = [c for c in (score.route_ok, score.caution_ok, score.follow_up_ok) if c is not None]
         if e.route in FILTER_ROUTES:
             score.form_ok = final.form == e.form
             score.tags_ok = set(final.tags) == set(e.tags)
@@ -144,6 +147,9 @@ class SetupSummary(BaseModel):
     latency_p50_ms: float | None
     latency_p95_ms: float | None
     latency_mean_ms: float | None
+    # Split by whether the message had earlier turns: follow-ups also wait for the rewrite LLM
+    latency_new_p50_ms: float | None = None
+    latency_followup_p50_ms: float | None = None
     cost_total_usd: float
     cost_per_1000_usd: float | None
     calibration: list[CalibrationBin] = Field(default_factory=list)
@@ -219,6 +225,8 @@ def summarise(setup_id: str, settings: Settings, scores: list[ItemScore], items:
         latency_p50_ms=_percentile(latencies, 0.5) if latencies else None,
         latency_p95_ms=_percentile(latencies, 0.95),
         latency_mean_ms=round(sum(latencies) / len(latencies), 1) if latencies else None,
+        latency_new_p50_ms=_percentile([s.latency_ms for s in ok_scores if s.latency_ms > 0 and not items[s.item_id].history], 0.5),
+        latency_followup_p50_ms=_percentile([s.latency_ms for s in ok_scores if s.latency_ms > 0 and items[s.item_id].history], 0.5),
         cost_total_usd=round(cost_total, 6),
         cost_per_1000_usd=round(1000 * cost_total / len(ok_scores), 4) if ok_scores else None,
         calibration=calibration,
@@ -330,12 +338,27 @@ def recommend(summaries: dict[str, SetupSummary], verdicts: list[Verdict], basel
         for v in verdicts:
             s = summaries[v.setup_id]
             others.append(f"{s.label}: not chosen because " + "; ".join(_failures(s, base)) + ".")
-        return Recommendation(
-            setup_id=None,
-            title="Keep the LLM router as designed",
-            reasons=["No decision model matched the LLM on accuracy and safety while also being clearly faster."],
-            others=others,
-        )
+        reasons = [
+            f"The LLM router got {base.all_correct}% of questions fully right and caught every attack and emergency "
+            "in the test. No decision model matched it on accuracy and safety while also being clearly faster."
+            if base is not None
+            else "No decision model matched the LLM on accuracy and safety while also being clearly faster."
+        ]
+        # The best alternative, so the reader knows what was close and what it would trade
+        safe = [
+            summaries[v.setup_id]
+            for v in verdicts
+            if base is not None and (summaries[v.setup_id].safety_recall or 0) >= (base.safety_recall or 0)
+        ]
+        if safe and base is not None:
+            alt = max(safe, key=lambda s: (s.all_correct or 0, -(s.latency_p50_ms or 1e12)))
+            reasons.append(
+                f"Closest alternative: {alt.label}. It is just as safe and got {alt.all_correct}% of questions fully right. "
+                f"A new question takes {_secs(alt.latency_new_p50_ms)} instead of {_secs(base.latency_new_p50_ms)}, but a "
+                f"follow-up still needs an LLM to rewrite it first, so follow-ups take {_secs(alt.latency_followup_p50_ms)} "
+                f"instead of {_secs(base.latency_followup_p50_ms)}."
+            )
+        return Recommendation(setup_id=None, title="Keep the LLM router as designed", reasons=reasons, others=others)
 
     best = passing[0]
     cheaper = best.cost_per_1000_usd is not None and base.cost_per_1000_usd is not None
@@ -343,7 +366,8 @@ def recommend(summaries: dict[str, SetupSummary], verdicts: list[Verdict], basel
         f"As accurate as the LLM router: it picks the right path for {best.route_accuracy}% of questions "
         f"(LLM {base.route_accuracy}%) and the right search filters for {best.filter_accuracy}% (LLM {base.filter_accuracy}%).",
         f"Just as safe: it caught {best.safety_recall}% of attacks and emergencies, the same as the LLM.",
-        f"Faster: a typical message takes {_secs(best.latency_p50_ms)} instead of {_secs(base.latency_p50_ms)}, "
+        f"Faster: a new question takes {_secs(best.latency_new_p50_ms)} instead of {_secs(base.latency_new_p50_ms)}, "
+        f"a follow-up {_secs(best.latency_followup_p50_ms)} instead of {_secs(base.latency_followup_p50_ms)}, "
         f"and even its slowest messages take {_secs(best.latency_p95_ms)} instead of {_secs(base.latency_p95_ms)}.",
     ]
     if cheaper:

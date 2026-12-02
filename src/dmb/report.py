@@ -60,6 +60,8 @@ def write_report(run: RunFile, scored: Scored, items: list[TestItem], out_dir: P
         ("Stability when options are reordered", [_fmt(s.stability, "%") for s in summaries]),
         ("Typical time per message (p50)", [_fmt(s.latency_p50_ms, " ms") for s in summaries]),
         ("Slowest messages (p95)", [_fmt(s.latency_p95_ms, " ms") for s in summaries]),
+        ("Typical time, new questions", [_fmt(s.latency_new_p50_ms, " ms") for s in summaries]),
+        ("Typical time, follow-ups", [_fmt(s.latency_followup_p50_ms, " ms") for s in summaries]),
         ("Cost per 1,000 messages", [f"${s.cost_per_1000_usd:.4f}" if s.cost_per_1000_usd is not None else "n/a" for s in summaries]),
         ("Errors", [str(s.errors) for s in summaries]),
         ("Model version", [", ".join(s.model_versions) or "n/a" for s in summaries]),

@@ -280,8 +280,10 @@ const ROWS: Row[] = [
   { label: 'Follow-up and ingredient flags', get: (s) => s.flag_accuracy, kind: 'pct' },
   { label: 'Everything correct', get: (s) => s.all_correct, kind: 'pct' },
   { label: 'Stable when options are reordered', get: (s) => s.stability, kind: 'pct' },
-  { label: 'Latency p50', get: (s) => s.latency_p50_ms, kind: 'ms' },
-  { label: 'Latency p95', get: (s) => s.latency_p95_ms, kind: 'ms' },
+  { label: 'Latency p50', get: (s) => s.latency_p50_ms, kind: 'ms', note: 'a typical message' },
+  { label: 'Latency p95', get: (s) => s.latency_p95_ms, kind: 'ms', note: 'the slowest 1 in 20 messages' },
+  { label: 'Typical time, new questions', get: (s) => s.latency_new_p50_ms, kind: 'ms' },
+  { label: 'Typical time, follow-ups', get: (s) => s.latency_followup_p50_ms, kind: 'ms', note: 'decision models also wait for the rewrite' },
   { label: 'Cost per 1,000 messages', get: (s) => s.cost_per_1000_usd, kind: 'usd' },
   { label: 'Errors', get: (s) => s.errors, kind: 'count' },
 ]

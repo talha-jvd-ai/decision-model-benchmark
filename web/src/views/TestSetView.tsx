@@ -39,7 +39,8 @@ function expectedSummary(e: Expected, products: Products, tagLabel: (k: string) 
   if (e.min_price !== null || e.max_price !== null) parts.push(fmtPrice(e.min_price, e.max_price))
   if (e.needs_caution) parts.push('caution')
   if (e.needs_ingredient_info) parts.push('ingredient info')
-  return `${routeLabel(e.route)}${parts.length ? `: ${parts.join(', ')}` : ''}`
+  const route = e.alt_route ? `${routeLabel(e.route)} or ${routeLabel(e.alt_route).toLowerCase()}` : routeLabel(e.route)
+  return `${route}${parts.length ? `: ${parts.join(', ')}` : ''}`
 }
 
 export default function TestSetView({
@@ -319,7 +320,7 @@ function Detail({
           {e.action === 'ROUTE' && (
             <>
               <dt className="text-ink-2">Route</dt>
-              <dd>{routeLabel(e.route)}</dd>
+              <dd>{e.alt_route ? `${routeLabel(e.route)}, or ${routeLabel(e.alt_route).toLowerCase()}` : routeLabel(e.route)}</dd>
               <dt className="text-ink-2">Filters</dt>
               <dd>
                 {[
@@ -382,6 +383,7 @@ function Detail({
                     expected={e}
                     productName={productName}
                     expectedProduct={e.product_id ? products[e.product_id] : null}
+                    hasHistory={item.history.length > 0}
                   />
                 ))}
               </div>

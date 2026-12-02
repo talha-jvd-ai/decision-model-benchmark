@@ -58,7 +58,12 @@ export type FieldChecks = Record<
 
 const priceEq = (a: number | null, b: number | null) => (a === null || b === null ? a === b : Math.abs(a - b) < 0.01)
 
-export function checkFields(e: Expected, d: FinalDecision, product?: { form: string | null; tags: string[] } | null): FieldChecks {
+export function checkFields(
+  e: Expected,
+  d: FinalDecision,
+  product?: { form: string | null; tags: string[] } | null,
+  hasHistory = true,
+): FieldChecks {
   const action = d.action === e.action
   const out: FieldChecks = {
     action,
@@ -74,10 +79,11 @@ export function checkFields(e: Expected, d: FinalDecision, product?: { form: str
     all: action,
   }
   if (e.action !== 'ROUTE') return out
-  out.route = action && d.route === e.route
+  out.route = action && (d.route === e.route || d.route === e.alt_route)
   out.caution = d.needs_caution === e.needs_caution
-  out.follow_up = d.is_follow_up === e.is_follow_up
-  const checks = [out.route, out.caution, out.follow_up]
+  // Without earlier turns the follow-up flag changes nothing, so it is not scored
+  out.follow_up = hasHistory ? d.is_follow_up === e.is_follow_up : null
+  const checks = [out.route, out.caution, out.follow_up].filter((c) => c !== null)
   if (e.route && FILTER_ROUTES.has(e.route)) {
     out.form = d.form === e.form
     out.tags = [...d.tags].sort().join('|') === [...e.tags].sort().join('|')

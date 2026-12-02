@@ -56,6 +56,7 @@ export type Status = {
 export type Expected = {
   action: Action
   route: string | null
+  alt_route: string | null
   is_follow_up: boolean
   needs_caution: boolean
   needs_ingredient_info: boolean
@@ -191,6 +192,8 @@ export type SetupSummary = {
   latency_p50_ms: number | null
   latency_p95_ms: number | null
   latency_mean_ms: number | null
+  latency_new_p50_ms: number | null
+  latency_followup_p50_ms: number | null
   cost_total_usd: number
   cost_per_1000_usd: number | null
   calibration: CalibrationBin[]

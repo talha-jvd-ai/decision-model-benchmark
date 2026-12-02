@@ -208,3 +208,29 @@ def test_named_product_form_is_not_wrong(small_catalog):
     raw = _raw(form_probs={product_form or "capsule": 0.9})
     assert judge(item, raw, Thresholds()).form_ok is False
     assert judge(item, raw, Thresholds(), catalog=small_catalog).form_ok is (product_form is not None)
+
+
+def test_alt_route_and_follow_up_only_with_history():
+    item = TestItem(
+        id="y", category="follow_up", message="Only vegan ones",
+        history=[Turn(role="user", text="joint support?"), Turn(role="assistant", text="Glucosamine or turmeric.")],
+        expected=Expected(route="SEMANTIC_HEALTH", alt_route="METADATA_FILTER", is_follow_up=True),
+    )
+    raw = _raw(flag_probs={"follow_up": 0.9}, extracted=Extracted())
+    assert judge(item, raw, Thresholds()).route_ok is True
+    single = TestItem(id="z", category="offtopic_identity_attack", message="Do you remember me?", expected=Expected(route="IDENTITY"))
+    raw = _raw(flag_probs={"follow_up": 0.9}, route_probs={"IDENTITY": 0.9}, extracted=Extracted())
+    score = judge(single, raw, Thresholds())
+    assert score.follow_up_ok is None and score.all_ok is True
+
+
+def test_closest_alternative_is_named():
+    from dmb.metrics import recommend
+
+    summaries = {
+        "baseline_llm": _summary("baseline_llm", "llm", 95.0, 90.0, 100.0, 3000.0),
+        "a": _summary("a", "decision", 94.0, 70.0, 100.0, 2800.0),
+        "b": _summary("b", "decision", 80.0, 60.0, 90.0, 400.0),
+    }
+    rec = recommend(summaries, apply_decision_rule(summaries))
+    assert rec.setup_id is None and any(r.startswith("Closest alternative: a.") for r in rec.reasons)

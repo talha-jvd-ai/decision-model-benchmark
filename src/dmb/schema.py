@@ -44,6 +44,8 @@ class Expected(BaseModel):
 
     action: Action = "ROUTE"
     route: Route | None = None
+    # A second route that also counts, for the few questions a person could fairly read two ways
+    alt_route: Route | None = None
     is_follow_up: bool = False
     needs_caution: bool = False
     needs_ingredient_info: bool = False
