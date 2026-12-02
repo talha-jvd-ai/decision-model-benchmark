@@ -5,7 +5,7 @@ from dmb.cache import ResponseCache
 from dmb.config import Secrets, get_settings
 from dmb.engine import Engine
 from dmb.evaluation import PredictionRecord, merge_run
-from dmb.schema import RawPrediction
+from dmb.schema import CallMeta, RawPrediction
 from dmb.vocab import Vocab
 from dmb.web import app as web_app
 
@@ -50,6 +50,7 @@ def client(tmp_path, small_catalog, monkeypatch):
                 form_probs={"none": 0.9},
                 sort_probs={"relevance": 0.9},
                 latency_ms=120.0,
+                calls=[CallMeta(provider="typesafe", model="jev-1.14.0", latency_ms=120.0)],
             ),
         )
         for item in ITEMS
@@ -94,7 +95,7 @@ def test_status_after_login(client):
 
 def test_ask_counts_live_calls_and_uses_cache(client):
     _login(client)
-    body = {"message": "What is the price of Melatonin for Sleep Support 5 MG?", "setups": ["jev", "clef_flash"]}
+    body = {"message": "How much is the Melatonin for Sleep Support 5 MG?", "setups": ["jev", "clef_flash"]}
     first = client.post("/api/ask", json=body).json()
     assert {r["setup_id"] for r in first["results"]} == {"jev", "clef_flash"}
     jev = next(r for r in first["results"] if r["setup_id"] == "jev")
@@ -143,9 +144,24 @@ def test_results_and_rescore(client):
 
 def test_run_item_and_tools(client):
     _login(client)
-    r = client.post("/api/testset/t1/run", json={"setups": ["jev"]}).json()
+    saved = client.post("/api/testset/t1/run", json={"setups": ["jev"]}).json()
+    assert saved["results"][0]["from_cache"] is True and saved["live_calls"]["used"] == 0
+    r = client.post("/api/testset/t1/run", json={"setups": ["jev"], "fresh": True}).json()
     assert r["results"][0]["score"]["all_ok"] is True
     assert client.post("/api/testset/zzz/run", json={}).status_code == 404
     assert client.get("/api/tools/price", params={"text": "under $25"}).json()["max_price"] == 25.0
     match = client.get("/api/tools/match", params={"text": "Melatonin for Sleep Support 5 MG"}).json()
     assert match["best"]["product_id"] == "p1"
+
+
+def test_test_questions_use_saved_results(client):
+    _login(client)
+    body = {"message": "what is the price of Melatonin for Sleep Support 5 MG?", "setups": ["jev", "clef_flash"]}
+    r = client.post("/api/ask", json=body).json()
+    jev = next(x for x in r["results"] if x["setup_id"] == "jev")
+    clef = next(x for x in r["results"] if x["setup_id"] == "clef_flash")
+    assert jev["from_cache"] is True and jev["raw"]["latency_ms"] == 120.0
+    assert clef["from_cache"] is False
+    assert r["live_calls"]["used"] == 1
+    fresh = client.post("/api/ask", json={**body, "setups": ["jev"], "fresh": True}).json()
+    assert fresh["results"][0]["from_cache"] is False and fresh["live_calls"]["used"] == 2

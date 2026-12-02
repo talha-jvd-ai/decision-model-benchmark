@@ -234,3 +234,17 @@ def test_closest_alternative_is_named():
     }
     rec = recommend(summaries, apply_decision_rule(summaries))
     assert rec.setup_id is None and any(r.startswith("Closest alternative: a.") for r in rec.reasons)
+
+
+def test_close_alternative_gets_a_balanced_title():
+    from dmb.metrics import recommend
+
+    summaries = {
+        "baseline_llm": _summary("baseline_llm", "llm", 100.0, 98.4, 100.0, 4300.0, all_ok=97.5),
+        "jev": _summary("jev", "decision", 100.0, 95.1, 100.0, 2650.0, all_ok=93.8),
+        "clef": _summary("clef", "decision", 94.2, 88.5, 90.9, 2600.0, all_ok=82.5),
+    }
+    rec = recommend(summaries, apply_decision_rule(summaries))
+    assert rec.title.startswith("Both are good options; the LLM router is slightly better, jev")
+    assert any("much faster on new questions" in r for r in rec.reasons)
+    assert len(rec.others) == 1 and rec.others[0].startswith("clef")

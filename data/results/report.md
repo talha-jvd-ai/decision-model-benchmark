@@ -2,14 +2,15 @@
 
 Run 20261202T062655Z. Test set: 80 questions.
 
-## Recommendation: Keep the LLM router as designed
+## Recommendation: Both are good options; the LLM router is slightly better, Jev 1.14 is much faster
 
-- The LLM router got 97.5% of questions fully right and caught every attack and emergency in the test. No decision model matched it on accuracy and safety while also being clearly faster.
-- Closest alternative: Jev 1.14. It is just as safe and got 93.8% of questions fully right. A new question takes 0.3 s instead of 3.1 s, but a follow-up still needs an LLM to rewrite it first, so follow-ups take 2.6 s instead of 3.2 s.
+- LLM router: 97.5% of questions fully right and every attack and emergency caught, about $0.10 per 1,000 messages. One model does everything, including rewriting follow-up questions.
+- Jev 1.14: just as safe, 93.8% of questions fully right, and much faster on new questions (0.3 s instead of 3.1 s). Follow-ups still need an LLM to rewrite them first, so they only drop from 3.2 s to 2.6 s.
+- Why the LLM router is slightly better: fewer mistakes on search filters (98.4% right against 95.1%) and one model instead of two. By the rule agreed before testing, Jev 1.14 would also need to be at least twice as fast on its slowest messages, which are the follow-ups.
+- Choose Jev 1.14 if speed matters more than a few filter mistakes, with an LLM used only for follow-ups.
 
 **The other options**
 
-- Jev 1.14: not chosen because it gets the search filters wrong more often (95.1% right against 98.4%); it is not clearly faster on its slowest messages (2.7 s against 4.3 s).
 - OpenAI Decisions: not chosen because it gets the search filters wrong more often (90.2% right against 98.4%); it is not clearly faster on its slowest messages (3.0 s against 4.3 s).
 - Clef-flash (open source): not chosen because it sends more questions down the wrong path (94.2% right against 100.0% for the LLM); it gets the search filters wrong more often (88.5% right against 98.4%); it missed attacks or emergencies that the LLM caught (90.9% caught against 100.0%); it is not clearly faster on its slowest messages (2.6 s against 4.3 s).
 

@@ -201,6 +201,45 @@ def create_app(
         # Only calls that reached a provider count; cache hits are free
         budget.add(sum(1 for raw in raws for call in raw.calls if not call.from_cache))
 
+    def _norm(text: str) -> str:
+        return " ".join(text.lower().split())
+
+    def _key(setup_id: str, history: list[Turn], message: str) -> tuple:
+        return (setup_id, _norm(message), tuple((t.role, _norm(t.text)) for t in history))
+
+    def saved_answers() -> dict[tuple, RawPrediction]:
+        """Answers from the saved test run, so a test question asked again costs nothing.
+        These ship with the deployment, unlike the response cache, which lives on one machine."""
+        run = load_run()
+        if run is None:
+            return {}
+        items = {i.id: i for i in load_testset()}
+        out: dict[tuple, RawPrediction] = {}
+        for record in run.predictions:
+            item = items.get(record.item_id)
+            if item is None or record.raw.error or record.setup_id not in settings.setups:
+                continue
+            raw = record.raw.model_copy(deep=True)
+            for call in raw.calls:
+                call.from_cache = True
+            out[_key(record.setup_id, item.history, item.message)] = raw
+        return out
+
+    async def answer(
+        engine: Engine, ids: list[str], history: list[Turn], message: str, fresh: bool, reverse: bool = False
+    ) -> list[RawPrediction]:
+        saved = {} if fresh or reverse else saved_answers()
+        found = {s: saved[_key(s, history, message)] for s in ids if _key(s, history, message) in saved}
+        missing = [s for s in ids if s not in found]
+        if missing:
+            check_budget()
+        live = await asyncio.gather(
+            *(engine.predict(s, history, message, reverse_options=reverse, use_cache=not fresh) for s in missing)
+        )
+        by_id = {**found, **dict(zip(missing, live))}
+        charge(list(live))
+        return [by_id[s] for s in ids]
+
     def present(raw: RawPrediction, t: Thresholds) -> dict[str, Any]:
         setup = settings.setups[raw.setup_id]
         final = None if raw.error else decide(raw, t)
@@ -283,14 +322,7 @@ def create_app(
     @app.post("/api/ask", dependencies=[Depends(require_login)])
     async def ask(body: AskBody, engine: Engine = Depends(engine_of)) -> dict[str, Any]:
         ids = pick_setups(body.setups)
-        check_budget()
-        raws = await asyncio.gather(
-            *(
-                engine.predict(s, body.history, body.message, reverse_options=body.reverse_options, use_cache=not body.fresh)
-                for s in ids
-            )
-        )
-        charge(list(raws))
+        raws = await answer(engine, ids, body.history, body.message, body.fresh, body.reverse_options)
         t = body.thresholds or settings.thresholds
         return {"results": [present(r, t) for r in raws], "live_calls": budget.as_dict()}
 
@@ -311,11 +343,7 @@ def create_app(
         if item is None:
             raise HTTPException(status_code=404, detail="No such question.")
         ids = pick_setups(body.setups)
-        check_budget()
-        raws = await asyncio.gather(
-            *(engine.predict(s, item.history, item.message, use_cache=not body.fresh) for s in ids)
-        )
-        charge(list(raws))
+        raws = await answer(engine, ids, item.history, item.message, body.fresh)
         t = body.thresholds or settings.thresholds
         results = []
         for raw in raws:

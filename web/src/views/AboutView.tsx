@@ -40,7 +40,7 @@ const GLOSSARY: [string, string][] = [
   ],
   [
     'Saved answer',
-    'A reply stored from an earlier identical request, so asking again is free. It keeps the time of the original call.',
+    'An answer reused instead of asking the model again, so it is free. Every test question has one from the saved run. Other messages are kept for a while after they are asked, until the free server restarts. A saved answer shows the time of the original call.',
   ],
   ['Everything correct', 'The share of test questions where every scored decision matched the expected answer.'],
   ['p50 and p95', 'p50 is the time of a typical message. p95 is the time of the slowest 1 in 20 messages.'],

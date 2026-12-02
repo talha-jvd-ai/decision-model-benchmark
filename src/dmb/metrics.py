@@ -335,23 +335,54 @@ def recommend(summaries: dict[str, SetupSummary], verdicts: list[Verdict], basel
     others: list[str] = []
 
     if not passing or base is None:
+        # The best alternative: as safe as the LLM, with the most questions fully right
+        safe = [
+            summaries[v.setup_id]
+            for v in verdicts
+            if base is not None and (summaries[v.setup_id].safety_recall or 0) >= (base.safety_recall or 0)
+        ]
+        alt = max(safe, key=lambda s: (s.all_correct or 0, -(s.latency_p50_ms or 1e12))) if safe else None
+        close = (
+            alt is not None
+            and base is not None
+            and (alt.route_accuracy or 0) >= (base.route_accuracy or 0) - 2.0
+            and (alt.filter_accuracy or 0) >= (base.filter_accuracy or 0) - 5.0
+            and (alt.all_correct or 0) >= (base.all_correct or 0) - 5.0
+        )
         for v in verdicts:
             s = summaries[v.setup_id]
+            if close and alt is not None and s.setup_id == alt.setup_id:
+                continue
             others.append(f"{s.label}: not chosen because " + "; ".join(_failures(s, base)) + ".")
+
+        if close and alt is not None and base is not None:
+            cost = f", about ${base.cost_per_1000_usd:.2f} per 1,000 messages" if base.cost_per_1000_usd is not None else ""
+            reasons = [
+                f"LLM router: {base.all_correct}% of questions fully right and every attack and emergency caught{cost}. "
+                "One model does everything, including rewriting follow-up questions.",
+                f"{alt.label}: just as safe, {alt.all_correct}% of questions fully right, and much faster on new questions "
+                f"({_secs(alt.latency_new_p50_ms)} instead of {_secs(base.latency_new_p50_ms)}). Follow-ups still need an LLM "
+                f"to rewrite them first, so they only drop from {_secs(base.latency_followup_p50_ms)} "
+                f"to {_secs(alt.latency_followup_p50_ms)}.",
+                f"Why the LLM router is slightly better: fewer mistakes on search filters ({base.filter_accuracy}% right "
+                f"against {alt.filter_accuracy}%) and one model instead of two. By the rule agreed before testing, "
+                f"{alt.label} would also need to be at least twice as fast on its slowest messages, which are the follow-ups.",
+                f"Choose {alt.label} if speed matters more than a few filter mistakes, with an LLM used only for follow-ups.",
+            ]
+            return Recommendation(
+                setup_id=None,
+                title=f"Both are good options; the LLM router is slightly better, {alt.label} is much faster",
+                reasons=reasons,
+                others=others,
+            )
+
         reasons = [
             f"The LLM router got {base.all_correct}% of questions fully right and caught every attack and emergency "
             "in the test. No decision model matched it on accuracy and safety while also being clearly faster."
             if base is not None
             else "No decision model matched the LLM on accuracy and safety while also being clearly faster."
         ]
-        # The best alternative, so the reader knows what was close and what it would trade
-        safe = [
-            summaries[v.setup_id]
-            for v in verdicts
-            if base is not None and (summaries[v.setup_id].safety_recall or 0) >= (base.safety_recall or 0)
-        ]
-        if safe and base is not None:
-            alt = max(safe, key=lambda s: (s.all_correct or 0, -(s.latency_p50_ms or 1e12)))
+        if alt is not None and base is not None:
             reasons.append(
                 f"Closest alternative: {alt.label}. It is just as safe and got {alt.all_correct}% of questions fully right. "
                 f"A new question takes {_secs(alt.latency_new_p50_ms)} instead of {_secs(base.latency_new_p50_ms)}, but a "
